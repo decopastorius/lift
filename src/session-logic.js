@@ -336,8 +336,10 @@ export function itemsFromSession(session, settings = DEFAULT_SETTINGS, template 
       sets: done ? count(SET.WORKING) : e.plan?.sets || 0,
       myo: done ? count(SET.MYO_ACT) : e.plan?.myo || 0,
       partials: done ? count(SET.PARTIAL) : e.plan?.partials || 0,
-      restMin: own ? own.restMin || '' : e.restMin || '',
-      rir: own ? own.rir || '' : session.deload ? '' : e.rir || '',
+      // updating an existing template never changes or invents targets: RIR and rest come from the
+      // template only (an exercise added in the workout gets none; set it in the template)
+      restMin: own ? own.restMin || '' : template ? '' : e.restMin || '',
+      rir: own ? own.rir || '' : template || session.deload ? '' : e.rir || '',
       group: e.group || '',
     };
   });

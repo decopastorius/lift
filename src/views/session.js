@@ -413,7 +413,7 @@ function FinishModal({ s, onClose }) {
     <p><strong>${fmtClock((Date.now() - s.startedAt) / 1000)}</strong> · ${sets} sets logged
       ${pendingSets > 0 && html`<br /><small class="muted">${pendingSets} unlogged set(s) will be dropped.</small>`}</p>
     ${changed && html`<label class="toggle"><input type="checkbox" checked=${updateTpl} onChange=${(e) => setUpdateTpl(e.target.checked)} />
-      <span>Update template “${template.name}” to match today’s exercises & sets</span></label>`}
+      <span>Update template “${template.name}” to match today’s exercises & sets<br /><small class="muted">Target RIR and rest stay as they are.</small></span></label>`}
     ${!template && s.exercises.length > 0 && html`
       <label class="toggle"><input type="checkbox" checked=${newTpl} onChange=${(e) => setNewTpl(e.target.checked)} /><span>Save as a template to repeat later</span></label>
       ${newTpl && html`<input value=${tplName} onInput=${(e) => setTplName(e.target.value)} placeholder="Template name" />`}`}

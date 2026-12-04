@@ -337,3 +337,21 @@ test('a deload never writes its RIR into a template; stuck templates are repaire
   const nothing = repairDeloadRir({ templates: [tpl], sessions: [deload], exercises, settings: DEFAULT_SETTINGS });
   assert.deepEqual([nothing.templates.length, nothing.session], [0, null]);
 });
+
+test('updating a template from a normal workout changes exercises and sets, never RIR or rest', async () => {
+  const { itemsFromSession } = await import('../src/session-logic.js');
+  const curl = { id: 'curl', name: 'Curl', repMin: 10, repMax: 15, increment: 5 };
+  const tpl = { id: 't', name: 'Upper', items: [{ id: 'i', exerciseId: 'bench', sets: 2, rir: '1-2', restMin: '3-4', group: '' }] };
+  let s = startSession({ template: tpl, exercisesById: { bench: ex, curl }, sessions: [], settings: DEFAULT_SETTINGS });
+  assert.equal(s.deload, false);
+  s.exercises[0].rir = '2-3';    // whatever the workout says...
+  s.exercises[0].restMin = '2';
+  s = addSet(s, s.exercises[0].id, SET.WORKING); // a 3rd set
+  s.exercises.push({ id: 'x', exerciseId: 'curl', group: '', rir: '0', restMin: '1', sets: [{ type: SET.WORKING, reps: 12, done: true }], plan: {} });
+  for (const x of s.exercises[0].sets) { x.reps = 8; x.done = true; }
+  const items = itemsFromSession({ ...s, status: 'done' }, DEFAULT_SETTINGS, tpl);
+  assert.deepEqual(items.map((i) => [i.exerciseId, i.sets, i.rir, i.restMin]), [
+    ['bench', 3, '1-2', '3-4'], // sets follow the workout; RIR and rest stay the template's
+    ['curl', 1, '', ''],        // an exercise added in the workout gets no targets; set them in the template
+  ]);
+});
