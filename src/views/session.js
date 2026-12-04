@@ -384,8 +384,8 @@ const signature = (items) => JSON.stringify(items.map((i) => [i.exerciseId, i.wa
 
 function FinishModal({ s, onClose }) {
   const template = state.templates.find((t) => t.id === s.templateId);
-  const items = itemsFromSession(s, state.settings);
-  const changed = template && signature(items) !== signature(template.items);
+  const items = itemsFromSession(s, state.settings, template);
+  const changed = template && !s.deload && signature(items) !== signature(template.items); // a deload never changes the plan
   const [updateTpl, setUpdateTpl] = useState(false);
   const [newTpl, setNewTpl] = useState(!template && s.exercises.length > 0);
   const [tplName, setTplName] = useState(s.name);

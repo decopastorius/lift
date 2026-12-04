@@ -302,3 +302,38 @@ test('next set: workout order, superset-aware', () => {
   s = logSet(s, s.exercises[1].id, s.exercises[1].sets[0].id, { now: 2000 });
   assert.equal(nextPendingSet(s).set.id, s.exercises[0].sets[1].id, 'back to bench set 2');
 });
+
+test('a deload never writes its RIR into a template; stuck templates are repaired', async () => {
+  const { seedLocations, seedExercises, seedTemplates } = await import('../src/seed.js');
+  const { itemsFromSession, repairDeloadRir, startSession: start } = await import('../src/session-logic.js');
+  const locations = seedLocations();
+  const exercises = seedExercises();
+  const exById = Object.fromEntries(exercises.map((e) => [e.id, e]));
+  const [tpl] = seedTemplates(locations, exercises); // Upper 1 at Home
+  const w7 = { id: 'w7', status: 'done', name: 'Upper 1', week: 7, cycle: 2, startedAt: 1, exercises: [] };
+  const deload = start({ template: tpl, exercisesById: exById, sessions: [w7], settings: DEFAULT_SETTINGS, now: 2 });
+  assert.equal(deload.deload, true);
+  assert.ok(deload.exercises.every((e) => e.rir === '3-4'));
+
+  // rebuilding a template from the deload keeps the template's own RIR
+  const items = itemsFromSession({ ...deload, status: 'done' }, DEFAULT_SETTINGS, tpl);
+  assert.deepEqual(items.map((i) => i.rir), tpl.items.map((i) => i.rir));
+  assert.ok(!items.some((i) => i.rir === '3-4'));
+  // and without a template, a deload passes on no RIR rather than 3-4
+  assert.ok(itemsFromSession({ ...deload, status: 'done' }, DEFAULT_SETTINGS, null).every((i) => i.rir === ''));
+
+  // what happened before the fix: the template got the deload RIR, and the new block's workout inherited it
+  const stuck = { ...tpl, items: tpl.items.map((i) => ({ ...i, rir: '3-4' })) };
+  const doneDeload = { ...deload, status: 'done', week: 8 };
+  const block3 = start({ template: stuck, exercisesById: exById, sessions: [w7, doneDeload], settings: DEFAULT_SETTINGS, now: 3 });
+  assert.deepEqual([block3.cycle, block3.week, block3.deload], [3, 1, false]);
+  assert.ok(block3.exercises.every((e) => e.rir === '3-4'), 'reproduces the bug');
+
+  // the repair restores the program's RIR in the template and in the workout in progress
+  const fixed = repairDeloadRir({ templates: [stuck], sessions: [w7, doneDeload, block3], exercises, settings: DEFAULT_SETTINGS });
+  assert.deepEqual(fixed.templates[0].items.map((i) => i.rir), tpl.items.map((i) => i.rir));
+  assert.deepEqual(fixed.session.exercises.map((e) => e.rir), ['0-1', '1-2', '0-1', '0-1', '0-1']);
+  // a deload in progress is left alone, and nothing changes when there is nothing to fix
+  const nothing = repairDeloadRir({ templates: [tpl], sessions: [deload], exercises, settings: DEFAULT_SETTINGS });
+  assert.deepEqual([nothing.templates.length, nothing.session], [0, null]);
+});

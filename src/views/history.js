@@ -35,7 +35,7 @@ export function HistoryView({ id }) {
 
   const repeat = () => {
     if (template) return begin(template);
-    begin({ id: null, name: s.name, locationId: s.locationId, items: itemsFromSession(s, state.settings) });
+    begin({ id: null, name: s.name, locationId: s.locationId, items: itemsFromSession(s, state.settings, template) });
   };
 
 
@@ -49,7 +49,7 @@ export function HistoryView({ id }) {
       ${!template && html`<button class="btn" onClick=${() => {
         const name = prompt('Template name', s.name);
         if (!name) return;
-        const t = { id: uid(), name, locationId: s.locationId, items: itemsFromSession(s, state.settings), createdAt: Date.now() };
+        const t = { id: uid(), name, locationId: s.locationId, items: itemsFromSession(s, state.settings, template), createdAt: Date.now() };
         save('templates', t);
         save('sessions', { ...s, templateId: t.id });
       }}>Save as template</button>`}

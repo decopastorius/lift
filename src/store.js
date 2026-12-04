@@ -1,6 +1,6 @@
 // In-memory app state mirrored to IndexedDB. Writes are debounced per record.
 import * as db from './db.js';
-import { DEFAULT_SETTINGS } from './session-logic.js';
+import { DEFAULT_SETTINGS, repairDeloadRir } from './session-logic.js';
 import { seedLocations, seedExercises, seedTemplates } from './seed.js';
 
 export const state = {
@@ -45,6 +45,10 @@ export async function load() {
     for (const e of state.exercises) await db.put('exercises', e);
     for (const t of state.templates) await db.put('templates', t);
   }
+  // one-off repair: templates whose target RIR was overwritten by a deload workout
+  const fixed = repairDeloadRir(state);
+  for (const t of fixed.templates) save('templates', t);
+  if (fixed.session) save('sessions', fixed.session);
   state.ready = true;
   emit();
 }

@@ -323,10 +323,12 @@ export function finishSession(session, now = Date.now()) {
 }
 
 /** Template items that mirror what was actually done in a session. */
-export function itemsFromSession(session, settings = DEFAULT_SETTINGS) {
+export function itemsFromSession(session, settings = DEFAULT_SETTINGS, template = null) {
   return session.exercises.map((e) => {
     const count = (t) => e.sets.filter((x) => x.type === t).length;
     const done = e.sets.some((x) => x.done);
+    // the prescription comes from the template; a deload's RIR (3-4) must never become the plan
+    const own = template?.items.find((i) => i.exerciseId === e.exerciseId);
     return {
       id: uid(),
       exerciseId: e.exerciseId,
@@ -334,9 +336,51 @@ export function itemsFromSession(session, settings = DEFAULT_SETTINGS) {
       sets: done ? count(SET.WORKING) : e.plan?.sets || 0,
       myo: done ? count(SET.MYO_ACT) : e.plan?.myo || 0,
       partials: done ? count(SET.PARTIAL) : e.plan?.partials || 0,
-      restMin: e.restMin || '',
-      rir: e.rir || '',
+      restMin: own ? own.restMin || '' : e.restMin || '',
+      rir: own ? own.rir || '' : session.deload ? '' : e.rir || '',
       group: e.group || '',
     };
   });
+}
+
+/**
+ * Undo templates (and an in-progress, non-deload workout) whose target RIR got stuck on the deload
+ * RIR: restore it from the program layout (the coach's sheet), else the built-in program.
+ * @returns {{templates: object[], session: object|null}} only the records that changed
+ */
+export function repairDeloadRir({ templates, sessions, exercises, settings }) {
+  const deloadRir = settings.deloadRir || '3-4';
+  const layouts = [...(settings.program || []), ...defaultLayout()];
+  const exName = Object.fromEntries(exercises.map((e) => [e.id, e.name]));
+  const norm = (v) => String(v || '').trim().toLowerCase();
+  const rirFor = (workout, exerciseId) => {
+    for (const b of layouts.filter((l) => norm(l.name) === norm(workout))) {
+      const row = b.rows.find((r) => norm(r.name) === norm(exName[exerciseId]));
+      if (row?.rir) return row.rir;
+    }
+    return null;
+  };
+  const fix = (workout, list) => {
+    let changed = false;
+    const out = list.map((it) => {
+      if (it.rir !== deloadRir) return it;
+      const r = rirFor(workout, it.exerciseId);
+      if (!r || r === deloadRir) return it;
+      changed = true;
+      return { ...it, rir: r };
+    });
+    return changed ? out : null;
+  };
+  const fixedTemplates = [];
+  for (const t of templates) {
+    const items = fix(t.name, t.items);
+    if (items) fixedTemplates.push({ ...t, items });
+  }
+  let session = null;
+  const active = sessions.find((s) => s.status === 'active' && !s.deload);
+  if (active) {
+    const exs = fix(active.name, active.exercises);
+    if (exs) session = { ...active, exercises: exs };
+  }
+  return { templates: fixedTemplates, session };
 }
