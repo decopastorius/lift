@@ -357,3 +357,13 @@ textarea { resize: vertical; }
 .rest-bar.in-set { background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
 .es-note { font-size: .78rem; color: var(--muted); margin-top: 4px; }
 .rest-bar .rest-text .next { font-size: .8rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ex-progress .chips { margin-bottom: 6px; }
+.viz .dot.hollow { fill: var(--card); stroke: var(--bar); stroke-width: 2; }
+.viz .rep-band { fill: color-mix(in srgb, var(--bar) 10%, transparent); }
+.viz .code-mark { font-size: 9px; }
+.viz .code-mark.tone-good { fill: var(--st-good); } .viz .code-mark.tone-warning { fill: #b47c00; }
+.viz .code-mark.tone-critical { fill: var(--st-critical); } .viz .code-mark.tone-muted { fill: var(--muted); }
+.block-table { width: 100%; border-collapse: collapse; font-size: .82rem; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.block-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 4px; border-bottom: 1px solid var(--line); }
+.block-table td { padding: 5px 4px; border-bottom: 1px solid var(--line); }

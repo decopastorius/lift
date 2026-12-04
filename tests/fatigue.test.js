@@ -142,3 +142,24 @@ test('a stall with a rushed rest is pointed out', () => {
   const list2 = exposures('row', [mk(0, [R(160, 10, null), R(160, 10, 185)]), mk(1, [R(160, 10, null), R(160, 8, 190)])]);
   assert.equal(exerciseStatus(list2).shortRest, null);
 });
+
+test('exercise series across blocks, deloads flagged, and the per-block summary', async () => {
+  const { exerciseSeries, blockSummary } = await import('../src/fatigue.js');
+  const mk = (id, block, week, t, sets, deload = false) => session(id, block, week, t, { row: sets }, { deload });
+  const sessions = [
+    mk('a', 1, 1, 1, [W(150, 10), W(150, 9)]),
+    mk('b', 1, 2, 2, [W(150, 12), W(150, 11)]),
+    mk('c', 1, 3, 3, [W(155, 9), W(155, 9)]),
+    mk('d', 1, 8, 4, [W(150, 7), W(150, 7)], true),
+    mk('e', 2, 1, 5, [W(160, 10), W(160, 10)]),
+    mk('f', 2, 2, 6, [W(165, 9), W(165, 8)]),
+  ];
+  const s = exerciseSeries('row', sessions);
+  assert.deepEqual(s.map((p) => [p.block, p.week, p.code]), [[1, 1, 'S'], [1, 2, 'P'], [1, 3, 'P'], [1, 8, 'D'], [2, 1, 'P'], [2, 2, 'P']]);
+  assert.equal(s[0].e1rm, 200);
+  const [b1, b2] = blockSummary(s);
+  assert.deepEqual([b1.sessions, b1.loadChange, b1.best, b1.bestChange], [3, 5, 210, null]);
+  assert.equal(b1.last.load, 155, 'deload is not the last session of the block');
+  assert.deepEqual([b2.first.load, b2.last.load, b2.loadChange, b2.best], [160, 165, 5, 214.5]);
+  assert.equal(b2.bestChange, 2.1, '+2.1% best e1RM vs block 1');
+});

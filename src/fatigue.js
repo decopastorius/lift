@@ -7,7 +7,7 @@
 //   F  flat      - same load, same reps, same effort
 //   G  grind     - same load and reps, but harder (lower RIR): output flat while effort rises
 //   R  regress   - fewer reps at the same load, or the load went down
-import { SET, isLogged } from './progression.js';
+import { SET, isLogged, e1rm } from './progression.js';
 import { weekOf } from './program.js';
 import { musclesFor } from './muscles.js';
 
@@ -31,7 +31,7 @@ export function performance(sets) {
     taken: mean(use.map((s) => s.restBefore)), planned: mean(use.map((s) => s.restTarget)),
     measured: measured.length > 0,
   } : null;
-  return { load, reps: top.map((s) => s.reps), meanReps: mean(top.map((s) => s.reps)), rir: rirs.length ? mean(rirs) : null, rest };
+  return { load, reps: top.map((s) => s.reps), meanReps: mean(top.map((s) => s.reps)), rir: rirs.length ? mean(rirs) : null, rirs: top.map((s) => s.rir ?? null), rest };
 }
 
 export function classify(prev, cur) {
@@ -186,3 +186,48 @@ export function analyse(sessions, exercisesById, volume, { cycleWeeks = 8 } = {}
 }
 
 export const codeName = { P: 'progress', F: 'flat', G: 'grind (harder, same output)', R: 'regress', S: 'first' };
+
+/**
+ * One point per session with this exercise, across all blocks, oldest first — deloads included
+ * (flagged) so the chart can show them; codes come from the non-deload exposures.
+ */
+export function exerciseSeries(exerciseId, sessions) {
+  const done = sessions.filter((s) => s.status === 'done').sort((a, b) => a.startedAt - b.startedAt);
+  const codes = Object.fromEntries(exposures(exerciseId, sessions).map((x) => [x.sessionId, x.code]));
+  const out = [];
+  for (const s of done) {
+    const sets = s.exercises.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets);
+    const perf = performance(sets);
+    if (!perf) continue;
+    const work = sets.filter((x) => isLogged(x) && x.type !== SET.WARMUP);
+    const best = Math.max(0, ...work.map((x) => e1rm(x.weight || 0, x.reps)));
+    out.push({
+      sessionId: s.id, date: s.startedAt, block: s.cycle || 1, week: weekOf(s, done), deload: !!s.deload,
+      location: s.locationId, ...perf, rirs: perf.rirs, e1rm: best, code: s.deload ? 'D' : codes[s.id] || 'S',
+    });
+  }
+  return out;
+}
+
+/** Per block: first and last session (deloads excluded), load change, best e1RM and its change vs the block before. */
+export function blockSummary(series) {
+  const blocks = [...new Set(series.map((p) => p.block))].sort((a, b) => a - b);
+  let prevBest = null;
+  return blocks.map((b) => {
+    const pts = series.filter((p) => p.block === b && !p.deload);
+    const all = series.filter((p) => p.block === b);
+    const first = pts[0] || null;
+    const last = pts.at(-1) || null;
+    const best = Math.max(0, ...all.filter((p) => !p.deload).map((p) => p.e1rm));
+    const row = {
+      block: b, sessions: pts.length, first, last,
+      loadChange: first && last ? round1(last.load - first.load) : null,
+      best: best || null,
+      bestChange: prevBest && best ? round1(((best - prevBest) / prevBest) * 100) : null,
+    };
+    if (best) prevBest = best;
+    return row;
+  });
+}
+
+const round1 = (x) => Math.round(x * 10) / 10;

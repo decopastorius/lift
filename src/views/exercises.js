@@ -1,11 +1,12 @@
 import { html, useState } from '../vendor/preact-htm.js';
 import { state, save, remove, byId } from '../store.js';
 import { historyFor, suggestionFor } from '../session-logic.js';
-import { isLogged, labelSets, e1rm, SET } from '../progression.js';
+import { isLogged, labelSets } from '../progression.js';
 import { ExerciseForm, Modal, Field, go, Empty, confirmAction } from '../components.js';
 import { newExercise, parseExerciseList } from '../seed.js';
 import { fmtNiceDate, fmtLoad, byName } from '../util.js';
 import { SetupModal } from './session.js';
+import { ExerciseProgress } from './exercise-chart.js';
 import { MUSCLES, musclesFor, DEFAULT_VOLUME } from '../muscles.js';
 
 export function ExercisesView() {
@@ -49,23 +50,6 @@ function ImportModal({ onClose }) {
   <//>`;
 }
 
-function Chart({ points }) {
-  if (points.length < 2) return null;
-  const W = 320; const H = 90; const P = 6;
-  const ys = points.map((p) => p.y);
-  const min = Math.min(...ys); const max = Math.max(...ys);
-  const x = (i) => P + (i * (W - 2 * P)) / (points.length - 1);
-  const y = (v) => H - P - ((v - min) / Math.max(1, max - min)) * (H - 2 * P);
-  const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join(' ');
-  return html`<figure class="chart">
-    <svg viewBox=${`0 0 ${W} ${H}`} role="img" aria-label="Estimated 1RM over time">
-      <path d=${d} fill="none" stroke="currentColor" stroke-width="2" />
-      ${points.map((p, i) => html`<circle cx=${x(i)} cy=${y(p.y)} r="3"><title>${fmtNiceDate(p.date)}: ${p.y}</title></circle>`)}
-    </svg>
-    <figcaption>Best estimated 1RM per session: ${min} → ${ys.at(-1)} lb</figcaption>
-  </figure>`;
-}
-
 export function ExerciseDetail({ id }) {
   const existing = state.exercises.find((e) => e.id === id);
   const [draft, setDraft] = useState(() => (existing ? { ...existing } : newExercise()));
@@ -76,10 +60,6 @@ export function ExerciseDetail({ id }) {
   const locName = byId(state.locations);
   const history = existing ? historyFor(existing.id, state.sessions).reverse() : [];
   const sug = existing ? suggestionFor(existing, state.sessions) : null;
-  const points = [...history].reverse().map((h) => ({
-    date: h.date,
-    y: Math.max(...h.sets.filter((s) => isLogged(s) && s.type !== SET.WARMUP).map((s) => e1rm(s.weight || 0, s.reps)), 0),
-  })).filter((p) => p.y > 0);
   const usedIn = existing ? state.templates.filter((t) => t.items.some((i) => i.exerciseId === id)) : [];
 
   return html`<div class="page">
@@ -121,7 +101,7 @@ export function ExerciseDetail({ id }) {
       ${sug && html`<div class=${'target ' + sug.action}>
         ${sug.action !== 'start' && html`<strong>Next: ${fmtLoad(sug.weight, existing.bodyweight)} × ${sug.action === 'increase' ? sug.targets[0] + '+' : sug.targets.join(' · ')}</strong>`}
         <span>${sug.reason}</span></div>`}
-      <${Chart} points=${points} />
+      <${ExerciseProgress} exercise=${existing} />
       ${history.length === 0 && html`<p class="muted">No logged sets yet.</p>`}
       <div class="list compact">
         ${history.map((h) => {
